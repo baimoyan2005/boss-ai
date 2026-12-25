@@ -192,23 +192,29 @@
         .conn-wrap {
             display: flex;
             align-items: center;
-            gap: 10px;
-            min-height: 40px;
+            gap: 7px;
+            min-height: 42px;
+            padding: 3px 10px 3px 9px;
+            border-radius: 999px;
+            background: #fffaf1;
+            box-shadow:
+                0 10px 26px -12px rgba(0, 0, 0, 0.55),
+                inset 0 0 0 1px rgba(255, 178, 74, 0.4);
         }
         .conn-dot {
             width: 8px;
             height: 8px;
             border-radius: 50%;
-            background: #5a6480;
-            box-shadow: 0 0 0 4px rgba(90, 100, 128, 0.16);
+            background: #c2c7d4;
+            box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.06);
             transition: 0.3s;
             flex: none;
         }
         .conn-dot.on {
-            background: var(--green);
+            background: #16b35d;
             box-shadow:
-                0 0 0 4px rgba(93, 242, 160, 0.16),
-                0 0 14px rgba(93, 242, 160, 0.8);
+                0 0 0 4px rgba(22, 179, 93, 0.16),
+                0 0 12px rgba(22, 179, 93, 0.7);
         }
         polli-connect {
             display: inline-block;
