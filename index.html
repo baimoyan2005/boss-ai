@@ -1,0 +1,1821 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Boss AI — You work for the machine now</title>
+    <meta
+        name="description"
+        content="A tiny office game where the AI is the boss and you are the employee. Five absurd memos, one very strict text model, you are on probation."
+    />
+    <link
+        rel="icon"
+        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0f1c'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%23ffb24a'/%3E%3Crect x='21' y='27' width='7' height='9' rx='2' fill='%230b0f1c'/%3E%3Crect x='36' y='27' width='7' height='9' rx='2' fill='%230b0f1c'/%3E%3Crect x='24' y='42' width='16' height='3' rx='1.5' fill='%230b0f1c'/%3E%3C/svg%3E"
+    />
+    <style>
+        :root {
+            --bg: #070a13;
+            --ink: #f3f6ff;
+            --muted: #9aa8c7;
+            --line: rgba(255, 255, 255, 0.13);
+            --glass: linear-gradient(
+                155deg,
+                rgba(255, 255, 255, 0.11),
+                rgba(255, 255, 255, 0.035)
+            );
+            --amber: #ffb24a;
+            --cyan: #63e6ff;
+            --green: #5df2a0;
+            --red: #ff5c7a;
+            --violet: #b69cff;
+            --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+            --sans: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system,
+                "PingFang SC", "Microsoft YaHei", sans-serif;
+        }
+        * {
+            box-sizing: border-box;
+        }
+        html,
+        body {
+            margin: 0;
+            min-height: 100%;
+        }
+        body {
+            background: var(--bg);
+            color: var(--ink);
+            font-family: var(--sans);
+            line-height: 1.55;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+            padding: 22px clamp(14px, 3vw, 44px) 40px;
+            position: relative;
+        }
+        /* ---- drifting light blobs ---- */
+        .bg {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            overflow: hidden;
+            background:
+                radial-gradient(1100px 600px at 12% -8%, #1a2148 0%, transparent 60%),
+                radial-gradient(900px 600px at 100% 0%, #10253a 0%, transparent 55%),
+                var(--bg);
+        }
+        .blob {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.5;
+            will-change: transform;
+        }
+        .b1 {
+            width: 520px;
+            height: 520px;
+            left: -120px;
+            top: 8%;
+            background: #ff9a3c;
+            animation: drift1 22s ease-in-out infinite alternate;
+        }
+        .b2 {
+            width: 560px;
+            height: 560px;
+            right: -160px;
+            top: -60px;
+            background: #3d7bff;
+            animation: drift2 26s ease-in-out infinite alternate;
+        }
+        .b3 {
+            width: 460px;
+            height: 460px;
+            left: 38%;
+            bottom: -200px;
+            background: #27c2b6;
+            opacity: 0.38;
+            animation: drift3 30s ease-in-out infinite alternate;
+        }
+        @keyframes drift1 {
+            to {
+                transform: translate(140px, 90px) scale(1.12);
+            }
+        }
+        @keyframes drift2 {
+            to {
+                transform: translate(-120px, 130px) scale(0.94);
+            }
+        }
+        @keyframes drift3 {
+            to {
+                transform: translate(-90px, -120px) scale(1.1);
+            }
+        }
+        .grain {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            opacity: 0.05;
+            background-image: repeating-linear-gradient(
+                    0deg,
+                    rgba(255, 255, 255, 0.7) 0 1px,
+                    transparent 1px 3px
+                ),
+                repeating-linear-gradient(
+                    90deg,
+                    rgba(255, 255, 255, 0.7) 0 1px,
+                    transparent 1px 3px
+                );
+            mask-image: radial-gradient(circle at 50% 40%, #000, transparent 85%);
+        }
+        /* ---- glass ---- */
+        .glass {
+            background: var(--glass);
+            border: 1px solid var(--line);
+            border-radius: 24px;
+            backdrop-filter: blur(18px) saturate(140%);
+            -webkit-backdrop-filter: blur(18px) saturate(140%);
+            box-shadow:
+                0 24px 60px -28px rgba(0, 0, 0, 0.7),
+                inset 0 1px 0 rgba(255, 255, 255, 0.09);
+        }
+        .topbar {
+            max-width: 1120px;
+            margin: 0 auto 22px;
+            padding: 12px 16px 12px 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+            position: sticky;
+            top: 12px;
+            z-index: 20;
+            background: linear-gradient(
+                155deg,
+                rgba(18, 24, 44, 0.82),
+                rgba(12, 16, 30, 0.72)
+            );
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            color: inherit;
+        }
+        .brand-mark {
+            width: 40px;
+            height: 40px;
+            border-radius: 13px;
+            display: grid;
+            place-items: center;
+            background: linear-gradient(140deg, #ffcf7a, #ff9a3c 55%, #e86a2c);
+            box-shadow: 0 0 24px rgba(255, 178, 74, 0.42);
+            flex: none;
+        }
+        .brand-mark svg {
+            width: 24px;
+            height: 24px;
+        }
+        .brand-text strong {
+            font-size: 19px;
+            letter-spacing: -0.02em;
+            display: block;
+            line-height: 1.1;
+        }
+        .brand-text strong span {
+            color: var(--amber);
+        }
+        .brand-text small {
+            color: var(--muted);
+            font-size: 12px;
+        }
+        .conn-wrap {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-height: 40px;
+        }
+        .conn-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #5a6480;
+            box-shadow: 0 0 0 4px rgba(90, 100, 128, 0.16);
+            transition: 0.3s;
+            flex: none;
+        }
+        .conn-dot.on {
+            background: var(--green);
+            box-shadow:
+                0 0 0 4px rgba(93, 242, 160, 0.16),
+                0 0 14px rgba(93, 242, 160, 0.8);
+        }
+        polli-connect {
+            display: inline-block;
+        }
+        main {
+            max-width: 1120px;
+            margin: 0 auto;
+        }
+        .eyebrow {
+            font-family: var(--mono);
+            font-size: 11.5px;
+            letter-spacing: 0.18em;
+            color: var(--amber);
+            text-transform: uppercase;
+        }
+        /* ---- lobby ---- */
+        .lobby {
+            padding: clamp(24px, 4vw, 52px);
+            position: relative;
+            overflow: hidden;
+        }
+        .lobby::after {
+            content: "PROBATION";
+            position: absolute;
+            right: -18px;
+            top: 8px;
+            font-family: var(--mono);
+            font-weight: 800;
+            font-size: clamp(52px, 9vw, 120px);
+            letter-spacing: 0.02em;
+            color: rgba(255, 255, 255, 0.035);
+            pointer-events: none;
+            line-height: 1;
+        }
+        .lobby h1 {
+            font-size: clamp(34px, 5.4vw, 64px);
+            line-height: 1.02;
+            letter-spacing: -0.035em;
+            margin: 14px 0 16px;
+            font-weight: 800;
+        }
+        .lobby h1 span {
+            background: linear-gradient(92deg, #ffd08a, #ff9a3c 45%, #ff6d7e);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .lede {
+            max-width: 640px;
+            color: #c7d0e6;
+            font-size: clamp(15px, 1.6vw, 17.5px);
+            margin: 0 0 26px;
+        }
+        .how {
+            list-style: none;
+            padding: 0;
+            margin: 0 0 28px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+        .how li {
+            display: flex;
+            gap: 12px;
+            padding: 14px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            transition:
+                transform 0.25s,
+                border-color 0.25s,
+                background 0.25s;
+        }
+        .how li:hover {
+            transform: translateY(-3px);
+            border-color: rgba(255, 178, 74, 0.35);
+            background: rgba(255, 178, 74, 0.06);
+        }
+        .how .num {
+            font-family: var(--mono);
+            font-weight: 700;
+            font-size: 12px;
+            width: 24px;
+            height: 24px;
+            border-radius: 8px;
+            display: grid;
+            place-items: center;
+            background: rgba(255, 178, 74, 0.16);
+            color: var(--amber);
+            flex: none;
+        }
+        .how strong {
+            font-size: 14px;
+            display: block;
+            margin-bottom: 2px;
+        }
+        .how p {
+            margin: 0;
+            font-size: 13px;
+            color: var(--muted);
+        }
+        .lobby-actions {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .privacy {
+            color: var(--muted);
+            font-size: 12.5px;
+        }
+        .privacy code {
+            font-family: var(--mono);
+            color: #d8e2ff;
+            background: rgba(255, 255, 255, 0.06);
+            padding: 1px 6px;
+            border-radius: 6px;
+        }
+        .btn {
+            appearance: none;
+            border: 1px solid var(--line);
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--ink);
+            font: inherit;
+            font-weight: 650;
+            font-size: 14.5px;
+            padding: 11px 18px;
+            border-radius: 14px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition:
+                transform 0.15s,
+                box-shadow 0.25s,
+                background 0.25s,
+                opacity 0.2s;
+            text-decoration: none;
+        }
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            background: rgba(255, 255, 255, 0.11);
+        }
+        .btn:active:not(:disabled) {
+            transform: translateY(0) scale(0.98);
+        }
+        .btn:focus-visible {
+            outline: 2px solid var(--cyan);
+            outline-offset: 2px;
+        }
+        .btn.primary {
+            background: linear-gradient(135deg, #ffc46b, #ff9a3c 55%, #ff7b3d);
+            color: #1b1104;
+            border-color: transparent;
+            box-shadow: 0 12px 30px -10px rgba(255, 154, 60, 0.65);
+        }
+        .btn.primary:hover:not(:disabled) {
+            box-shadow: 0 16px 38px -8px rgba(255, 154, 60, 0.8);
+            background: linear-gradient(135deg, #ffd08a, #ffa64d 55%, #ff8347);
+        }
+        .btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+        .btn .hint {
+            font-weight: 500;
+            font-size: 12px;
+            opacity: 0.75;
+        }
+        .btn.big {
+            font-size: 16px;
+            padding: 14px 22px;
+            border-radius: 16px;
+        }
+        /* ---- game layout ---- */
+        .game {
+            display: grid;
+            grid-template-columns: 1.04fr 0.96fr;
+            gap: 18px;
+            align-items: start;
+        }
+        .panel {
+            padding: clamp(18px, 2.4vw, 28px);
+        }
+        .boss-head {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 14px;
+        }
+        .orb {
+            --h: 30;
+            width: 84px;
+            height: 84px;
+            border-radius: 50%;
+            flex: none;
+            position: relative;
+            background: radial-gradient(
+                circle at 34% 28%,
+                hsl(var(--h) 95% 82%),
+                hsl(var(--h) 88% 56%) 52%,
+                hsl(var(--h) 80% 32%) 100%
+            );
+            box-shadow:
+                inset -10px -12px 22px rgba(0, 0, 0, 0.35),
+                inset 8px 10px 18px rgba(255, 255, 255, 0.28),
+                0 0 42px hsl(var(--h) 92% 58% / 0.45);
+            transition: background 0.8s;
+            animation: floaty 5.5s ease-in-out infinite;
+        }
+        .orb::before {
+            content: "";
+            position: absolute;
+            inset: -9px;
+            border-radius: 50%;
+            border: 1px dashed hsl(var(--h) 90% 70% / 0.35);
+            animation: spin 18s linear infinite;
+        }
+        @keyframes floaty {
+            50% {
+                transform: translateY(-5px);
+            }
+        }
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+        .eye {
+            position: absolute;
+            top: 32%;
+            width: 12px;
+            height: 15px;
+            border-radius: 5px;
+            background: #10131f;
+            box-shadow: inset 0 -3px 0 hsl(var(--h) 90% 60% / 0.55);
+            animation: blink 4.2s infinite;
+        }
+        .eye.l {
+            left: 27%;
+        }
+        .eye.r {
+            right: 27%;
+        }
+        @keyframes blink {
+            0%,
+            92%,
+            100% {
+                transform: scaleY(1);
+            }
+            95% {
+                transform: scaleY(0.12);
+            }
+        }
+        .mouth {
+            position: absolute;
+            left: 50%;
+            bottom: 24%;
+            width: 22px;
+            height: 4px;
+            border-radius: 3px;
+            background: #10131f;
+            transform: translateX(-50%);
+            transition: all 0.3s;
+        }
+        .orb.thinking .mouth {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            animation: talk 0.55s ease-in-out infinite alternate;
+        }
+        .orb.thinking {
+            animation:
+                floaty 5.5s ease-in-out infinite,
+                pulse 1.1s ease-in-out infinite;
+        }
+        @keyframes talk {
+            to {
+                transform: translateX(-50%) scale(0.55);
+            }
+        }
+        @keyframes pulse {
+            50% {
+                box-shadow:
+                    inset -10px -12px 22px rgba(0, 0, 0, 0.35),
+                    inset 8px 10px 18px rgba(255, 255, 255, 0.28),
+                    0 0 62px hsl(var(--h) 92% 60% / 0.75);
+            }
+        }
+        .boss-name {
+            font-weight: 750;
+            letter-spacing: 0.06em;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .badge {
+            font-family: var(--mono);
+            font-size: 10px;
+            letter-spacing: 0.08em;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(255, 178, 74, 0.14);
+            color: var(--amber);
+            border: 1px solid rgba(255, 178, 74, 0.3);
+        }
+        .mood {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 6px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+        .mood-track {
+            width: 120px;
+            height: 7px;
+            border-radius: 99px;
+            background: rgba(255, 255, 255, 0.09);
+            overflow: hidden;
+        }
+        .mood-track i {
+            display: block;
+            height: 100%;
+            width: 55%;
+            border-radius: inherit;
+            background: linear-gradient(90deg, #ff5c7a, #ffb24a 50%, #5df2a0);
+            transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        #moodLabel {
+            color: #dfe6f8;
+        }
+        .bubble {
+            position: relative;
+            padding: 13px 16px;
+            border-radius: 4px 16px 16px 16px;
+            background: rgba(255, 178, 74, 0.09);
+            border: 1px solid rgba(255, 178, 74, 0.22);
+            font-size: 14.5px;
+            color: #ffe7c4;
+            margin-bottom: 16px;
+            min-height: 48px;
+        }
+        .bubble.dots::after {
+            content: "";
+            display: inline-block;
+            width: 1.4em;
+            text-align: left;
+            animation: dots 1.1s steps(4, end) infinite;
+        }
+        @keyframes dots {
+            0% {
+                content: "";
+            }
+            25% {
+                content: ".";
+            }
+            50% {
+                content: "..";
+            }
+            75% {
+                content: "...";
+            }
+        }
+        .memo {
+            position: relative;
+            border-radius: 16px;
+            padding: 18px 18px 14px;
+            background: linear-gradient(160deg, #fdf6e7, #f2e4c8);
+            color: #2a2114;
+            box-shadow:
+                0 18px 34px -18px rgba(0, 0, 0, 0.55),
+                inset 0 1px 0 rgba(255, 255, 255, 0.8);
+            transform: rotate(-0.35deg);
+            animation: slip 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+        }
+        @keyframes slip {
+            from {
+                opacity: 0;
+                transform: translateY(14px) rotate(1.6deg) scale(0.97);
+            }
+        }
+        .memo-top,
+        .memo-foot {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            font-family: var(--mono);
+            font-size: 10.5px;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: #8a7452;
+            flex-wrap: wrap;
+        }
+        .memo-top {
+            border-bottom: 1.5px dashed #cdb995;
+            padding-bottom: 8px;
+            margin-bottom: 12px;
+        }
+        .memo p {
+            margin: 0 0 14px;
+            font-size: clamp(16px, 1.7vw, 19px);
+            line-height: 1.45;
+            font-weight: 560;
+        }
+        .memo-foot {
+            border-top: 1.5px dashed #cdb995;
+            padding-top: 8px;
+        }
+        /* ---- desk ---- */
+        .desk-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .desk-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .desk-label {
+            font-family: var(--mono);
+            font-size: 11px;
+            letter-spacing: 0.16em;
+            color: var(--muted);
+        }
+        .rounds {
+            display: flex;
+            gap: 6px;
+        }
+        .rchip {
+            width: 34px;
+            height: 30px;
+            border-radius: 10px;
+            display: grid;
+            place-items: center;
+            font-family: var(--mono);
+            font-size: 12px;
+            font-weight: 700;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            color: #7f8aa8;
+            transition: all 0.3s;
+        }
+        .rchip.active {
+            color: #1b1104;
+            background: var(--amber);
+            border-color: transparent;
+            box-shadow: 0 0 18px rgba(255, 178, 74, 0.45);
+        }
+        .rchip.done.good {
+            color: var(--green);
+            border-color: rgba(93, 242, 160, 0.35);
+            background: rgba(93, 242, 160, 0.08);
+        }
+        .rchip.done.mid {
+            color: var(--amber);
+            border-color: rgba(255, 178, 74, 0.35);
+            background: rgba(255, 178, 74, 0.08);
+        }
+        .rchip.done.bad {
+            color: var(--red);
+            border-color: rgba(255, 92, 122, 0.35);
+            background: rgba(255, 92, 122, 0.08);
+        }
+        .kpi {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+        .kpi b {
+            font-family: var(--mono);
+            color: #dfe6f8;
+            font-weight: 600;
+            min-width: 38px;
+            text-align: right;
+        }
+        .kpi-track {
+            flex: 1;
+            height: 8px;
+            border-radius: 99px;
+            background: rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+        }
+        .kpi-track i {
+            display: block;
+            height: 100%;
+            width: 0%;
+            border-radius: inherit;
+            background: linear-gradient(90deg, #63e6ff, #5df2a0);
+            transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        form {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        label {
+            font-size: 13px;
+            color: #cfd7ec;
+            font-weight: 600;
+        }
+        textarea {
+            width: 100%;
+            min-height: 124px;
+            resize: vertical;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(6, 9, 18, 0.55);
+            color: var(--ink);
+            font: inherit;
+            font-size: 15px;
+            padding: 13px 14px;
+            line-height: 1.5;
+            transition:
+                border-color 0.2s,
+                box-shadow 0.2s;
+        }
+        textarea::placeholder {
+            color: #6d7894;
+        }
+        textarea:focus {
+            outline: none;
+            border-color: rgba(255, 178, 74, 0.65);
+            box-shadow: 0 0 0 4px rgba(255, 178, 74, 0.14);
+        }
+        textarea:disabled {
+            opacity: 0.55;
+        }
+        .form-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        #charCount {
+            font-family: var(--mono);
+            font-size: 11.5px;
+            color: var(--muted);
+        }
+        .error {
+            padding: 10px 13px;
+            border-radius: 12px;
+            font-size: 13px;
+            background: rgba(255, 92, 122, 0.12);
+            border: 1px solid rgba(255, 92, 122, 0.4);
+            color: #ffc4cf;
+        }
+        .reviewing {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--muted);
+            font-size: 13.5px;
+            padding: 14px 4px;
+        }
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.18);
+            border-top-color: var(--amber);
+            animation: spin 0.8s linear infinite;
+            flex: none;
+        }
+        .verdict {
+            position: relative;
+            border-radius: 18px;
+            padding: 20px 18px 16px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            overflow: hidden;
+            animation: pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+        }
+        @keyframes pop {
+            from {
+                opacity: 0;
+                transform: translateY(10px) scale(0.97);
+            }
+        }
+        .verdict .stamp {
+            position: absolute;
+            top: 14px;
+            right: 12px;
+            font-family: var(--mono);
+            font-weight: 800;
+            font-size: clamp(18px, 2.6vw, 26px);
+            letter-spacing: 0.06em;
+            padding: 4px 12px;
+            border: 3px solid currentColor;
+            border-radius: 10px;
+            transform: rotate(8deg);
+            opacity: 0.92;
+            animation: stampIn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+            pointer-events: none;
+        }
+        @keyframes stampIn {
+            from {
+                opacity: 0;
+                transform: rotate(8deg) scale(2.4);
+            }
+        }
+        .verdict.st-APPROVED .stamp {
+            color: var(--green);
+        }
+        .verdict.st-REVISE .stamp {
+            color: var(--amber);
+        }
+        .verdict.st-REJECTED .stamp {
+            color: var(--red);
+        }
+        .score-wrap {
+            display: flex;
+            align-items: baseline;
+            gap: 4px;
+            font-family: var(--mono);
+        }
+        .score-wrap #scoreNum {
+            font-size: clamp(40px, 5vw, 58px);
+            font-weight: 800;
+            line-height: 1;
+            letter-spacing: -0.04em;
+        }
+        .verdict.st-APPROVED #scoreNum {
+            color: var(--green);
+        }
+        .verdict.st-REVISE #scoreNum {
+            color: var(--amber);
+        }
+        .verdict.st-REJECTED #scoreNum {
+            color: var(--red);
+        }
+        .score-wrap small {
+            color: var(--muted);
+            font-size: 14px;
+        }
+        #comment {
+            margin: 8px 0 14px;
+            color: #e6ebf9;
+            font-size: 15.5px;
+            min-height: 44px;
+            padding-right: 8px;
+        }
+        #answerQuote {
+            margin: 0 0 14px;
+            padding: 10px 12px;
+            border-left: 3px solid rgba(255, 255, 255, 0.22);
+            color: var(--muted);
+            font-size: 13px;
+            font-style: italic;
+            overflow-wrap: anywhere;
+        }
+        /* ---- report ---- */
+        .report {
+            padding: clamp(24px, 4vw, 48px);
+            position: relative;
+            overflow: hidden;
+            animation: pop 0.4s ease both;
+        }
+        .report h2 {
+            font-size: clamp(28px, 4.4vw, 48px);
+            letter-spacing: -0.03em;
+            margin: 10px 0 8px;
+            line-height: 1.05;
+        }
+        .final-score {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            font-family: var(--mono);
+        }
+        .final-score span {
+            font-size: clamp(48px, 7vw, 84px);
+            font-weight: 800;
+            letter-spacing: -0.05em;
+            line-height: 1;
+            background: linear-gradient(92deg, #ffd08a, #ff9a3c 55%, #ff6d7e);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .final-score small {
+            color: var(--muted);
+            font-size: 14px;
+        }
+        #finalNote {
+            color: #c7d0e6;
+            max-width: 660px;
+            margin: 10px 0 22px;
+        }
+        .final-list {
+            list-style: none;
+            margin: 0 0 24px;
+            padding: 0;
+            display: grid;
+            gap: 8px;
+        }
+        .final-list li {
+            display: grid;
+            grid-template-columns: 46px 1fr;
+            gap: 12px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+        }
+        .final-list .fs {
+            font-family: var(--mono);
+            font-weight: 800;
+            font-size: 18px;
+            display: grid;
+            place-items: center;
+            border-radius: 10px;
+            height: 40px;
+        }
+        .fs.good {
+            color: var(--green);
+            background: rgba(93, 242, 160, 0.1);
+        }
+        .fs.mid {
+            color: var(--amber);
+            background: rgba(255, 178, 74, 0.1);
+        }
+        .fs.bad {
+            color: var(--red);
+            background: rgba(255, 92, 122, 0.1);
+        }
+        .final-list .ft {
+            font-size: 13.5px;
+            color: #cfd7ec;
+        }
+        .final-list .ft small {
+            display: block;
+            color: var(--muted);
+            font-size: 12px;
+            margin-top: 2px;
+        }
+        .report-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        footer {
+            max-width: 1120px;
+            margin: 26px auto 0;
+            color: var(--muted);
+            font-size: 12.5px;
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        footer a {
+            color: #ffd9a8;
+            text-decoration: none;
+            border-bottom: 1px dotted rgba(255, 217, 168, 0.5);
+        }
+        footer a:hover {
+            color: #fff;
+        }
+        .confetti {
+            position: fixed;
+            top: -24px;
+            width: 8px;
+            height: 14px;
+            border-radius: 2px;
+            z-index: 90;
+            pointer-events: none;
+            animation: fall linear forwards;
+        }
+        @keyframes fall {
+            to {
+                transform: translate(var(--x, 0), 106vh) rotate(var(--r, 360deg));
+                opacity: 0.85;
+            }
+        }
+        [hidden] {
+            display: none !important;
+        }
+        .shake {
+            animation: shake 0.4s;
+        }
+        @keyframes shake {
+            25% {
+                transform: translateX(-5px);
+            }
+            50% {
+                transform: translateX(5px);
+            }
+            75% {
+                transform: translateX(-3px);
+            }
+        }
+        @media (max-width: 880px) {
+            .game {
+                grid-template-columns: 1fr;
+            }
+            .how {
+                grid-template-columns: 1fr;
+            }
+            .topbar {
+                position: static;
+            }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.001s !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.001s !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg" aria-hidden="true">
+        <span class="blob b1"></span>
+        <span class="blob b2"></span>
+        <span class="blob b3"></span>
+    </div>
+    <div class="grain" aria-hidden="true"></div>
+
+    <header class="topbar glass">
+        <a class="brand" href="./" aria-label="Boss AI home">
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#1b1104" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="4" y="7" width="16" height="12" rx="4" />
+                    <path d="M12 3v4M9 13h.01M15 13h.01M9.5 16.2c1.6.8 3.4.8 5 0" />
+                </svg>
+            </span>
+            <span class="brand-text">
+                <strong>Boss<span>AI</span></strong>
+                <small>You work for the machine now.</small>
+            </span>
+        </a>
+        <div class="conn-wrap">
+            <span class="conn-dot" id="connDot" title="Pollinations connection"></span>
+            <polli-connect
+                id="connect"
+                budget="2"
+                expiry="7"
+                models="text"
+                label="Connect Pollinations"
+            ></polli-connect>
+        </div>
+    </header>
+
+    <main>
+        <!-- LOBBY -->
+        <section id="lobby" class="lobby glass">
+            <div class="eyebrow">Performance probation · 5 memos · 1 boss</div>
+            <h1>The AI is the boss.<br /><span>You are the employee.</span></h1>
+            <p class="lede">
+                The Director hands you five absurd office memos. You answer each one in a sentence or two.
+                The Boss is a text model, not your friend: it grades every reply, remembers your attitude
+                and updates your mood, your KPI and your chances of keeping the desk.
+            </p>
+            <ol class="how">
+                <li>
+                    <span class="num">1</span>
+                    <div>
+                        <strong>Connect</strong>
+                        <p>
+                            Sign in with Pollinations. Reviews are billed to your own balance — quest credit
+                            works, and each one costs a fraction of a cent.
+                        </p>
+                    </div>
+                </li>
+                <li>
+                    <span class="num">2</span>
+                    <div>
+                        <strong>Read the memo</strong>
+                        <p>
+                            Word limits and exact-word demands are part of the grade. The Boss checks. It
+                            always checks.
+                        </p>
+                    </div>
+                </li>
+                <li>
+                    <span class="num">3</span>
+                    <div>
+                        <strong>Submit &amp; survive</strong>
+                        <p>
+                            Get stamped APPROVED, REVISE or REJECTED. After five memos your annual review is
+                            final and non-negotiable.
+                        </p>
+                    </div>
+                </li>
+            </ol>
+            <div class="lobby-actions">
+                <button id="clockIn" class="btn primary big" disabled>
+                    Clock in
+                    <span class="hint" id="clockHint">— connect Pollinations first</span>
+                </button>
+                <span class="privacy">
+                    Runs in your browser on <code>openai/gpt-5.4-nano</code> (no paid-only models). No accounts,
+                    no tracking, no data kept.
+                </span>
+            </div>
+        </section>
+
+        <!-- GAME -->
+        <section id="game" class="game" hidden>
+            <div class="boss-panel glass panel">
+                <div class="boss-head">
+                    <div class="orb" id="orb" role="img" aria-label="The Director, your AI boss">
+                        <span class="eye l"></span>
+                        <span class="eye r"></span>
+                        <span class="mouth"></span>
+                    </div>
+                    <div>
+                        <div class="boss-name">
+                            THE DIRECTOR <span class="badge">AI MANAGEMENT</span>
+                        </div>
+                        <div class="mood">
+                            <span>Mood</span>
+                            <div class="mood-track"><i id="moodFill"></i></div>
+                            <span id="moodLabel">Monitoring</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="bubble" id="bossLine" aria-live="polite"></div>
+                <div class="memo" id="memoCard">
+                    <div class="memo-top">
+                        <span id="memoTag">MEMO 01 / 05</span>
+                        <span id="memoStage">PROBATION · WEEK ONE</span>
+                    </div>
+                    <p id="taskText"></p>
+                    <div class="memo-foot">
+                        <span>From: The Director</span>
+                        <span>Re: your continued employment</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="desk-panel glass panel">
+                <div class="desk-top">
+                    <span class="desk-label">YOUR DESK</span>
+                    <div class="rounds" id="rounds" aria-label="Shift progress"></div>
+                </div>
+                <div class="kpi">
+                    <span>KPI</span>
+                    <div class="kpi-track"><i id="kpiFill"></i></div>
+                    <b id="kpiVal">—</b>
+                </div>
+                <form id="answerForm" autocomplete="off">
+                    <label for="answer">Your reply to the memo</label>
+                    <textarea
+                        id="answer"
+                        maxlength="600"
+                        placeholder="Dear Director, ..."
+                        required
+                    ></textarea>
+                    <div class="form-row">
+                        <span id="charCount">0 / 600</span>
+                        <button class="btn primary" id="submitBtn" type="submit">
+                            Submit to the Boss
+                        </button>
+                    </div>
+                    <div id="formError" class="error" role="alert" hidden></div>
+                </form>
+                <div id="reviewing" class="reviewing" hidden>
+                    <span class="spinner" aria-hidden="true"></span>
+                    The Director is reading your reply and sharpening a pencil…
+                </div>
+                <div id="verdict" class="verdict" hidden aria-live="polite">
+                    <span class="stamp" id="stamp">APPROVED</span>
+                    <div class="score-wrap"><span id="scoreNum">0</span><small>/100</small></div>
+                    <p id="comment"></p>
+                    <p id="answerQuote"></p>
+                    <button class="btn primary" id="nextBtn" type="button">Next memo →</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- REPORT -->
+        <section id="report" class="report glass" hidden>
+            <div class="eyebrow">Annual review · final · binding</div>
+            <div class="final-score"><span id="finalAvg">0</span><small>/100 average</small></div>
+            <h2 id="finalTitle"></h2>
+            <p id="finalNote"></p>
+            <ol id="finalList" class="final-list"></ol>
+            <div class="report-actions">
+                <button id="copyBtn" class="btn" type="button">Copy my review</button>
+                <button id="againBtn" class="btn primary" type="button">Work another shift</button>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <span>
+            Made with
+            <a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noopener">pollinations.ai</a>
+            · your sign-in, your balance. Reviews cost a fraction of a cent.
+        </span>
+        <span>Quest #23938 entry · <a href="https://github.com/baimoyan2005/boss-ai" target="_blank" rel="noopener">source on GitHub</a></span>
+    </footer>
+
+    <script
+        defer
+        src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.54/dist/connect.js"
+    ></script>
+    <script>
+        (function () {
+            "use strict";
+
+            var MODEL = "openai/gpt-5.4-nano";
+            var ENDPOINT = "https://gen.pollinations.ai/v1/chat/completions";
+            var MAX_CHARS = 600;
+
+            var ROUNDS = [
+                {
+                    stage: "PROBATION · WEEK ONE",
+                    tasks: [
+                        "Write a two-sentence apology to the office printer. You fed it paper the wrong way up, and it is the only colleague who truly listens.",
+                        "The office plant has stopped growing toward the window. Write it a firm performance-improvement note in at most two sentences.",
+                        "Explain to the new intern, in one sentence, why the kettle is 'basically a coworker'.",
+                    ],
+                },
+                {
+                    stage: "WEEK TWO · BRAND",
+                    tasks: [
+                        "Rebrand Monday as a premium experience. Give its new name and a five-word tagline.",
+                        "Our core value 'Integrity' is underperforming. Invent a replacement corporate value (three words max) and defend it in one sentence.",
+                        "Name the company's new internal AI policy in three words or fewer, then add one sentence on why nobody will read it.",
+                    ],
+                },
+                {
+                    stage: "WEEK THREE · DIPLOMACY",
+                    tasks: [
+                        "The break-room microwave has formed a union. Write its opening statement to management in one short paragraph.",
+                        "A client emails: 'Why is my invoice higher than quoted?' Write a reply that answers nothing but sounds expensive. Two sentences.",
+                        "A teammate scheduled a meeting that could have been an email. Write the passive-aggressive calendar reply in one sentence.",
+                    ],
+                },
+                {
+                    stage: "WEEK FOUR · STRATEGY",
+                    tasks: [
+                        "The Board asks what our AI strategy is. Answer in exactly one sentence that contains the word 'synergy' and no actual plan.",
+                        "Staples are down 12% this quarter. Present a bold two-sentence plan to recover them.",
+                        "Write a buzzword-only slogan for the quarterly all-hands, five words or fewer, that sounds like progress.",
+                    ],
+                },
+                {
+                    stage: "WEEK FIVE · THE DEFENSE",
+                    tasks: [
+                        "Final assignment: pitch the Board on why keeping you is cheaper than replacing you with a slightly taller intern. Be specific, and a little scary.",
+                        "The Board wants a farewell speech in case you are fired. Write three sentences: one humble, one threatening, one about the office fridge.",
+                        "Your last task: explain what your job actually is, in two sentences, to a suspiciously well-dressed goldfish on the Board.",
+                    ],
+                },
+            ];
+
+            var BOSS_LINES = [
+                "New memo. Try to look competent.",
+                "This one landed on my desk with your name on it. Unfortunate.",
+                "Don't overthink it. Actually, do — I bill by the sigh.",
+                "I have read worse. Not often, but it happens.",
+                "Last one. Make it count, or don't; I'm not your career coach.",
+            ];
+            var STAMP_LINES = {
+                APPROVED: "Hm. Acceptable.",
+                REVISE: "We need to talk about your draft.",
+                REJECTED: "I have forwarded this to HR. HR is me.",
+            };
+
+            var SYSTEM_PROMPT = [
+                "You are THE DIRECTOR, a deadpan, passive-aggressive corporate boss reviewing an employee's answer to an absurd office memo.",
+                "Rate the employee's answer from 0 to 100 on how well it fulfils the memo: creativity, wit, and obeying every stated constraint (length, word limits, exact words).",
+                "Calibration: a plain or lazy answer is 20-40. A solid competent answer is 45-65. A genuinely clever answer is 70-84. 85+ is rare and only for something quotable. Penalise ignoring constraints. Reward flattery only if it is funny.",
+                'Respond with ONLY a JSON object, no markdown, exactly this shape: {"score": <integer 0-100>, "comment": "<one sharp sentence, max 30 words, addressed to the employee>"}',
+            ].join(" ");
+
+            var $ = function (id) {
+                return document.getElementById(id);
+            };
+            var state = {
+                key: null,
+                round: 0,
+                tasks: [],
+                results: [],
+                mood: 55,
+                phase: "lobby",
+                busy: false,
+            };
+
+            /* ---------- connection ---------- */
+            var connectEl = $("connect");
+            var connDot = $("connDot");
+            var clockIn = $("clockIn");
+            var clockHint = $("clockHint");
+
+            function readKey() {
+                var k = null;
+                try {
+                    k = connectEl && connectEl.apiKey ? String(connectEl.apiKey) : null;
+                } catch (e) {
+                    k = null;
+                }
+                if (k !== state.key) {
+                    state.key = k;
+                    syncConnection();
+                }
+            }
+            function syncConnection() {
+                var on = Boolean(state.key);
+                connDot.classList.toggle("on", on);
+                if (state.phase === "lobby") {
+                    clockIn.disabled = !on;
+                    clockHint.hidden = on;
+                }
+            }
+            if (connectEl) connectEl.addEventListener("change", readKey);
+            setInterval(readKey, 700);
+
+            /* ---------- helpers ---------- */
+            function clamp(n, lo, hi) {
+                return Math.max(lo, Math.min(hi, n));
+            }
+            function pick(arr) {
+                return arr[Math.floor(Math.random() * arr.length)];
+            }
+            function showError(msg) {
+                var el = $("formError");
+                el.textContent = msg;
+                el.hidden = false;
+            }
+            function clearError() {
+                $("formError").hidden = true;
+            }
+            function setPhase(p) {
+                state.phase = p;
+                var reviewing = p === "reviewing";
+                $("reviewing").hidden = !reviewing;
+                $("verdict").hidden = p !== "verdict";
+                $("answerForm").hidden = p === "verdict";
+                $("submitBtn").disabled = p !== "memo";
+                $("answer").disabled = p !== "memo";
+                $("orb").classList.toggle("thinking", reviewing);
+                $("bossLine").classList.toggle("dots", reviewing);
+            }
+
+            /* ---------- mood + kpi ---------- */
+            function updateMood() {
+                $("moodFill").style.width = state.mood + "%";
+                var label;
+                if (state.mood >= 80) label = "Suspiciously pleased";
+                else if (state.mood >= 60) label = "Pleased, for now";
+                else if (state.mood >= 40) label = "Monitoring";
+                else if (state.mood >= 20) label = "Disappointed";
+                else label = "Drafting your PIP";
+                $("moodLabel").textContent = label;
+                var hue = Math.round(175 - ((100 - state.mood) / 100) * 163);
+                $("orb").style.setProperty("--h", String(hue));
+            }
+            function updateKpi() {
+                var n = state.results.length;
+                var fill = $("kpiFill");
+                if (!n) {
+                    fill.style.width = "0%";
+                    $("kpiVal").textContent = "—";
+                    return;
+                }
+                var avg = Math.round(
+                    state.results.reduce(function (s, r) {
+                        return s + r.score;
+                    }, 0) / n
+                );
+                fill.style.width = avg + "%";
+                $("kpiVal").textContent = avg + "%";
+            }
+            function renderRounds() {
+                var box = $("rounds");
+                box.innerHTML = "";
+                for (var i = 0; i < 5; i++) {
+                    var c = document.createElement("span");
+                    c.className = "rchip";
+                    var r = state.results[i];
+                    if (r) {
+                        c.textContent = String(r.score);
+                        c.classList.add("done");
+                        c.classList.add(r.score >= 70 ? "good" : r.score >= 40 ? "mid" : "bad");
+                    } else {
+                        c.textContent = "0" + (i + 1);
+                        if (i === state.round && state.phase !== "report" && state.phase !== "lobby")
+                            c.classList.add("active");
+                    }
+                    c.title = r ? "Memo " + (i + 1) + ": " + r.score + "/100" : "Memo " + (i + 1);
+                    box.appendChild(c);
+                }
+            }
+
+            /* ---------- game flow ---------- */
+            function startShift() {
+                if (!state.key) return;
+                state.round = 0;
+                state.results = [];
+                state.mood = 55;
+                state.tasks = ROUNDS.map(function (r) {
+                    return pick(r.tasks);
+                });
+                $("lobby").hidden = true;
+                $("report").hidden = true;
+                $("game").hidden = false;
+                updateMood();
+                updateKpi();
+                clearError();
+                showRound();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+
+            function showRound() {
+                var n = state.round;
+                $("memoTag").textContent =
+                    "MEMO 0" + (n + 1) + " / 05";
+                $("memoStage").textContent = ROUNDS[n].stage;
+                $("taskText").textContent = state.tasks[n];
+                $("bossLine").textContent = BOSS_LINES[n];
+                $("answer").value = "";
+                $("charCount").textContent = "0 / " + MAX_CHARS;
+                clearError();
+                renderRounds();
+                setPhase("memo");
+                // retrigger memo slip animation
+                var card = $("memoCard");
+                card.style.animation = "none";
+                void card.offsetWidth;
+                card.style.animation = "";
+                try {
+                    $("answer").focus({ preventScroll: true });
+                } catch (e) {}
+            }
+
+            function parseVerdict(raw) {
+                var text = String(raw == null ? "" : raw).trim();
+                var obj = null;
+                var i = text.indexOf("{");
+                var j = text.lastIndexOf("}");
+                if (i >= 0 && j > i) {
+                    try {
+                        obj = JSON.parse(text.slice(i, j + 1));
+                    } catch (e) {
+                        obj = null;
+                    }
+                }
+                if (!obj) {
+                    var sm = /"score"\s*:\s*(\d{1,3})/.exec(text);
+                    var cm = /"comment"\s*:\s*"([^"]*)"/.exec(text);
+                    if (sm) {
+                        obj = {
+                            score: parseInt(sm[1], 10),
+                            comment: cm ? cm[1] : "",
+                        };
+                    }
+                }
+                if (!obj || typeof obj.score !== "number" || isNaN(obj.score)) {
+                    throw new Error("The Boss mumbled something unreadable. Try submitting again.");
+                }
+                var score = clamp(Math.round(obj.score), 0, 100);
+                var comment = String(obj.comment || "").trim();
+                if (!comment) comment = "No comment. That is somehow worse.";
+                if (comment.length > 220) comment = comment.slice(0, 217) + "…";
+                var stamp = score >= 70 ? "APPROVED" : score >= 40 ? "REVISE" : "REJECTED";
+                return { score: score, stamp: stamp, comment: comment };
+            }
+
+            async function askBoss(task, answer, key) {
+                var res;
+                try {
+                    res = await fetch(ENDPOINT, {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            Authorization: "Bearer " + key,
+                        },
+                        body: JSON.stringify({
+                            model: MODEL,
+                            temperature: 0.85,
+                            max_tokens: 220,
+                            seed: Math.floor(Math.random() * 1000000000),
+                            messages: [
+                                { role: "system", content: SYSTEM_PROMPT },
+                                {
+                                    role: "user",
+                                    content:
+                                        "MEMO:\n" +
+                                        task +
+                                        "\n\nEMPLOYEE'S ANSWER:\n" +
+                                        answer +
+                                        "\n\nGrade it. Reply with the JSON object only.",
+                                },
+                            ],
+                        }),
+                    });
+                } catch (e) {
+                    throw new Error(
+                        "Could not reach Pollinations. Check your connection and try again."
+                    );
+                }
+                if (!res.ok) {
+                    var detail = "";
+                    try {
+                        var j = await res.json();
+                        detail = (j && j.error && j.error.message) || (j && j.message) || "";
+                    } catch (e) {}
+                    if (res.status === 401 || res.status === 403)
+                        throw new Error(
+                            "Your Pollinations connection was rejected or expired. Reconnect your account (top right) and try again."
+                        );
+                    if (res.status === 402 || res.status === 429)
+                        throw new Error(
+                            "Your Pollinations balance could not cover this review. Top up or reconnect your account, then try again."
+                        );
+                    throw new Error(
+                        detail || "The Boss's inbox returned HTTP " + res.status + ". Try again."
+                    );
+                }
+                var data = await res.json();
+                var raw =
+                    data &&
+                    data.choices &&
+                    data.choices[0] &&
+                    data.choices[0].message &&
+                    data.choices[0].message.content;
+                if (Array.isArray(raw)) {
+                    raw = raw
+                        .map(function (p) {
+                            return typeof p === "string" ? p : p && p.text ? p.text : "";
+                        })
+                        .join("");
+                }
+                return parseVerdict(raw);
+            }
+
+            function animateNumber(el, to) {
+                var from = 0;
+                var start = performance.now();
+                var dur = 650;
+                function tick(now) {
+                    var t = Math.min(1, (now - start) / dur);
+                    var eased = 1 - Math.pow(1 - t, 3);
+                    el.textContent = String(Math.round(from + (to - from) * eased));
+                    if (t < 1) requestAnimationFrame(tick);
+                }
+                requestAnimationFrame(tick);
+            }
+
+            function confetti(n) {
+                if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+                    return;
+                var colors = ["#ffb24a", "#63e6ff", "#5df2a0", "#ff6ea9", "#b69cff", "#ffd08a"];
+                for (var i = 0; i < n; i++) {
+                    var d = document.createElement("i");
+                    d.className = "confetti";
+                    d.style.left = Math.random() * 100 + "vw";
+                    d.style.background = colors[i % colors.length];
+                    d.style.animationDuration = 1.7 + Math.random() * 1.5 + "s";
+                    d.style.animationDelay = Math.random() * 0.25 + "s";
+                    d.style.setProperty("--x", Math.random() * 200 - 100 + "px");
+                    d.style.setProperty("--r", Math.random() * 720 - 360 + "deg");
+                    document.body.appendChild(d);
+                    (function (node) {
+                        setTimeout(function () {
+                            node.remove();
+                        }, 3800);
+                    })(d);
+                }
+            }
+
+            function finishRound(answer, v) {
+                var last = state.results[state.results.length - 1];
+                state.results.push({
+                    task: state.tasks[state.round],
+                    answer: answer,
+                    score: v.score,
+                    stamp: v.stamp,
+                    comment: v.comment,
+                });
+                state.mood = clamp(
+                    Math.round(state.mood + (v.score - 45) / 2.2),
+                    0,
+                    100
+                );
+                updateMood();
+                updateKpi();
+                renderRounds();
+
+                var verdict = $("verdict");
+                verdict.className = "verdict st-" + v.stamp;
+                $("stamp").textContent = v.stamp;
+                $("comment").textContent = "“" + v.comment + "”";
+                $("answerQuote").textContent = "You wrote: " + answer;
+                $("bossLine").textContent = STAMP_LINES[v.stamp];
+                $("nextBtn").textContent =
+                    state.round === 4 ? "Face the annual review →" : "Next memo →";
+                setPhase("verdict");
+                animateNumber($("scoreNum"), v.score);
+
+                if (v.score >= 85) confetti(56);
+                if (v.stamp === "REJECTED") {
+                    verdict.classList.remove("shake");
+                    void verdict.offsetWidth;
+                    verdict.classList.add("shake");
+                }
+                // focus the next button for keyboard flow
+                try {
+                    $("nextBtn").focus({ preventScroll: true });
+                } catch (e) {}
+            }
+
+            function nextStep() {
+                if (state.round === 4) {
+                    showReport();
+                } else {
+                    state.round += 1;
+                    showRound();
+                }
+            }
+
+            function gradeClass(score) {
+                return score >= 70 ? "good" : score >= 40 ? "mid" : "bad";
+            }
+
+            function showReport() {
+                var rs = state.results;
+                var avg = Math.round(
+                    rs.reduce(function (s, r) {
+                        return s + r.score;
+                    }, 0) / rs.length
+                );
+                var title;
+                if (avg >= 85) title = "VP of Getting Away With It";
+                else if (avg >= 70) title = "Senior Synergy Specialist";
+                else if (avg >= 55) title = "Assistant to the Deputy Regional Manager";
+                else if (avg >= 40) title = "Probationary Memo Responder";
+                else title = "Unpaid Intern (Retroactive)";
+
+                var approved = rs.filter(function (r) {
+                    return r.stamp === "APPROVED";
+                }).length;
+                var rejected = rs.filter(function (r) {
+                    return r.stamp === "REJECTED";
+                }).length;
+                var best = rs.reduce(function (a, b) {
+                    return b.score > a.score ? b : a;
+                }, rs[0]);
+
+                var note;
+                if (avg >= 70)
+                    note =
+                        "The Director has decided you are 'not the worst thing that has happened to this department'. " +
+                        approved +
+                        " of 5 memos were stamped APPROVED. Your best work scored " +
+                        best.score +
+                        "/100. Please do not let it go to your head; the desk is still company property.";
+                else if (avg >= 40)
+                    note =
+                        "Your position has been described as 'technically filled'. " +
+                        approved +
+                        " of 5 memos were stamped APPROVED" +
+                        (rejected ? " and " + rejected + " were rejected outright" : "") +
+                        ". The Director recommends fewer excuses and more quotable sentences. " +
+                        "Your best work scored " +
+                        best.score +
+                        "/100.";
+                else
+                    note =
+                        "The Director has used the word 'brave' in your file, which is never good. " +
+                        rejected +
+                        " of your 5 memos were stamped REJECTED. Your best attempt scored " +
+                        best.score +
+                        "/100. The office plant sends its regards and would like its desk back.";
+
+                $("finalAvg").textContent = String(avg);
+                $("finalTitle").textContent = title;
+                $("finalNote").textContent = note;
+
+                var list = $("finalList");
+                list.innerHTML = "";
+                rs.forEach(function (r, idx) {
+                    var li = document.createElement("li");
+                    var chip = document.createElement("span");
+                    chip.className = "fs " + gradeClass(r.score);
+                    chip.textContent = String(r.score);
+                    var txt = document.createElement("div");
+                    txt.className = "ft";
+                    txt.textContent = "Memo " + (idx + 1) + " · " + r.stamp + " — " + r.task;
+                    var sm = document.createElement("small");
+                    sm.textContent = "“" + r.comment + "”";
+                    txt.appendChild(sm);
+                    li.appendChild(chip);
+                    li.appendChild(txt);
+                    list.appendChild(li);
+                });
+
+                $("game").hidden = true;
+                $("report").hidden = false;
+                state.phase = "report";
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                if (avg >= 70) confetti(110);
+            }
+
+            /* ---------- events ---------- */
+            clockIn.addEventListener("click", function () {
+                readKey();
+                if (!state.key) return;
+                startShift();
+            });
+
+            $("answer").addEventListener("input", function () {
+                $("charCount").textContent = this.value.length + " / " + MAX_CHARS;
+            });
+            $("answer").addEventListener("keydown", function (e) {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                    e.preventDefault();
+                    if (state.phase === "memo") {
+                        var f = $("answerForm");
+                        if (f.requestSubmit) f.requestSubmit();
+                        else f.dispatchEvent(new Event("submit", { cancelable: true }));
+                    }
+                }
+            });
+
+            $("answerForm").addEventListener("submit", async function (e) {
+                e.preventDefault();
+                if (state.busy || state.phase !== "memo") return;
+                var answer = $("answer").value.trim();
+                if (answer.length < 2) {
+                    showError("The Director does not accept blank memos. Write something.");
+                    return;
+                }
+                if (answer.length > MAX_CHARS) answer = answer.slice(0, MAX_CHARS);
+                readKey();
+                if (!state.key) {
+                    showError(
+                        "Connect your Pollinations account (top right) so the review can be billed to your balance."
+                    );
+                    return;
+                }
+                clearError();
+                state.busy = true;
+                $("bossLine").textContent = "Reading your reply";
+                setPhase("reviewing");
+                try {
+                    var v = await askBoss(state.tasks[state.round], answer, state.key);
+                    state.busy = false;
+                    finishRound(answer, v);
+                } catch (err) {
+                    state.busy = false;
+                    $("bossLine").textContent = "That did not reach my desk.";
+                    setPhase("memo");
+                    showError((err && err.message) || "Something went wrong. Try again.");
+                }
+            });
+
+            $("nextBtn").addEventListener("click", nextStep);
+
+            $("againBtn").addEventListener("click", function () {
+                startShift();
+            });
+
+            $("copyBtn").addEventListener("click", async function () {
+                var btn = this;
+                var rs = state.results;
+                var avg = Math.round(
+                    rs.reduce(function (s, r) {
+                        return s + r.score;
+                    }, 0) / rs.length
+                );
+                var lines = [
+                    "Boss AI — Annual Review",
+                    "Average: " + avg + "/100 — " + $("finalTitle").textContent,
+                    "",
+                ];
+                rs.forEach(function (r, i) {
+                    lines.push(
+                        "Memo " + (i + 1) + ": " + r.score + "/100 (" + r.stamp + ") — " + r.task
+                    );
+                    lines.push("  “" + r.comment + "”");
+                });
+                lines.push("", "Play Boss AI: " + location.href);
+                var text = lines.join("\n");
+                try {
+                    await navigator.clipboard.writeText(text);
+                    btn.textContent = "Copied ✓";
+                } catch (e) {
+                    btn.textContent = "Copy failed";
+                }
+                setTimeout(function () {
+                    btn.textContent = "Copy my review";
+                }, 1600);
+            });
+
+            /* ---------- boot ---------- */
+            readKey();
+            updateMood();
+            renderRounds();
+        })();
+    </script>
+</body>
+</html>
